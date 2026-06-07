@@ -1,0 +1,33 @@
+{
+  "name": "db-node-project",
+  "version": "1.0.0",
+  "description": "Node Project - DT Academical Project - No Real Data",
+  "homepage": "https://github.com/sergiovalerDEV/db-node-project#readme",
+  "bugs": {
+    "url": "https://github.com/sergiovalerDEV/db-node-project/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sergiovalerDEV/db-node-project.git"
+  },
+  "license": "ISC",
+  "author": "Sergio Valer",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js"
+  },
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "express-validator": "^7.3.2",
+    "mysql2": "^3.22.5",
+    "sequelize": "^6.37.8",
+    "swagger-jsdoc": "^6.3.0",
+    "swagger-ui-express": "^5.0.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}
