@@ -1,0 +1,5 @@
+Host     │ autorack.proxy.rlwy.net
+Port     │ 13822
+User     │ root
+Password │ BTmazUHLdmwmTouNyLqGyyJJiQKezlwd
+Database │ railway
