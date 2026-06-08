@@ -19,7 +19,14 @@ const options = {
                         name: { type: 'string' },
                         country: { type: 'string' },
                         description: { type: 'string', nullable: true },
-                        coordinates: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+                        coordinates: {
+                            type: 'object',
+                            properties: {
+                                lat: { type: 'number' },
+                                lng: { type: 'number' },
+                            },
+                            required: ['lat', 'lng'],
+                        },
                         timestamp: { type: 'integer' },
                         habitants: { type: 'integer' },
                         image: { type: 'string' },
@@ -32,7 +39,14 @@ const options = {
                         id: { type: 'integer' },
                         name: { type: 'string' },
                         description: { type: 'string', nullable: true },
-                        coordinates: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+                        coordinates: {
+                            type: 'object',
+                            properties: {
+                                lat: { type: 'number' },
+                                lng: { type: 'number' },
+                            },
+                            required: ['lat', 'lng'],
+                        },
                         timestamp: { type: 'integer' },
                         ciudad_id: { type: 'integer' },
                     },

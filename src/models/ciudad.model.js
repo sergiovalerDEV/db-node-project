@@ -3,7 +3,7 @@ const sequelize = require('../config/database');
 
 const Ciudad = sequelize.define('Ciudad', {
     id: {
-        type: DataTypes.INTEGER.UNSIGNED,
+        type: DataTypes.INTEGER,
         primaryKey: true,
         autoIncrement: true,
     },
@@ -24,15 +24,15 @@ const Ciudad = sequelize.define('Ciudad', {
         allowNull: false,
     },
     timestamp: {
-        type: DataTypes.BIGINT.UNSIGNED,
+        type: DataTypes.BIGINT,
         allowNull: false,
     },
     habitants: {
-        type: DataTypes.INTEGER.UNSIGNED,
+        type: DataTypes.INTEGER,
         allowNull: false,
     },
     image: {
-        type: DataTypes.TEXT('long'),
+        type: DataTypes.TEXT,
         allowNull: false,
     },
 }, {

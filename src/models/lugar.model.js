@@ -3,7 +3,7 @@ const sequelize = require('../config/database');
 
 const Lugar = sequelize.define('Lugar', {
     id: {
-        type: DataTypes.INTEGER.UNSIGNED,
+        type: DataTypes.INTEGER,
         primaryKey: true,
         autoIncrement: true,
     },
@@ -20,11 +20,11 @@ const Lugar = sequelize.define('Lugar', {
         allowNull: false,
     },
     timestamp: {
-        type: DataTypes.BIGINT.UNSIGNED,
+        type: DataTypes.BIGINT,
         allowNull: false,
     },
     ciudad_id: {
-        type: DataTypes.INTEGER.UNSIGNED,
+        type: DataTypes.INTEGER,
         allowNull: false,
     },
 }, {

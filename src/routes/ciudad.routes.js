@@ -7,8 +7,8 @@ const router = Router();
 const validation = [
     body('name').notEmpty().withMessage('name es obligatorio'),
     body('country').notEmpty().withMessage('country es obligatorio'),
-    body('coordinates').isArray({ min: 2, max: 2 }).withMessage('coordinates debe ser un array de 2 posiciones'),
-    body('timestamp').isNumeric().withMessage('timestamp debe ser numérico'),
+    body('coordinates.lat').isFloat().withMessage('coordinates.lat es obligatorio'),
+    body('coordinates.lng').isFloat().withMessage('coordinates.lng es obligatorio'), body('timestamp').isNumeric().withMessage('timestamp debe ser numérico'),
     body('habitants').isNumeric().withMessage('habitants debe ser numérico'),
     body('image').notEmpty().withMessage('image es obligatoria'),
 ];
