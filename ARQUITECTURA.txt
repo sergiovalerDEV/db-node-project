@@ -1,0 +1,353 @@
+====================================================
+  LA CIUDOTECA — ARQUITECTURA DEL PROYECTO
+====================================================
+
+
+----------------------------------------------------
+1. ESTRUCTURA COMPLETA DE CARPETAS
+----------------------------------------------------
+
+db-node-project/
+├── index.ts                              -> Entry point: conecta BD, sync, seed, arranca Express
+├── nodemon.json                          -> Configuración de nodemon para hot reload con ts-node
+├── tsconfig.json                         -> Configuración del compilador TypeScript
+├── package.json                          -> Dependencias y scripts
+├── database.sqlite                       -> Base de datos SQLite (generada al arrancar)
+└── src/
+    ├── app.ts                            -> Crea y configura la app Express
+    ├── seed.ts                           -> Datos de prueba iniciales
+    ├── adapters/
+    │   └── http/
+    │       └── sendResponse.ts           -> Formateo uniforme de respuestas HTTP
+    ├── config/
+    │   ├── database.ts                   -> Conexión Sequelize (SQLite / fácil cambio a MySQL)
+    │   └── swagger.ts                    -> Especificación OpenAPI 3.0 completa
+    ├── errors/
+    │   ├── AppError.ts                   -> Clase base de todos los errores de negocio
+    │   ├── NotFoundError.ts              -> Error 404 (recurso no encontrado)
+    │   └── ValidationError.ts            -> Error 400 (datos de entrada inválidos)
+    ├── middlewares/
+    │   └── errorMiddleware.ts            -> Middleware global de captura y formato de errores
+    ├── models/
+    │   ├── ciudad.model.ts               -> Modelo Sequelize de la tabla ciudades
+    │   ├── lugar.model.ts                -> Modelo Sequelize de la tabla lugares
+    │   └── index.ts                      -> Define relaciones: Ciudad hasMany Lugar
+    ├── repositories/
+    │   ├── ciudad.repository.ts          -> Queries Sequelize para ciudades
+    │   └── lugar.repository.ts           -> Queries Sequelize para lugares
+    ├── services/
+    │   ├── ciudad.service.ts             -> Lógica de negocio de ciudades
+    │   └── lugar.service.ts              -> Lógica de negocio de lugares
+    ├── controllers/
+    │   ├── ciudad.controller.ts          -> Extrae req, llama servicio, devuelve res
+    │   └── lugar.controller.ts           -> Extrae req, llama servicio, devuelve res
+    └── routes/
+        ├── ciudad.routes.ts              -> Endpoints ciudades + validaciones express-validator
+        ├── lugar.routes.ts               -> Endpoints lugares + validaciones express-validator
+        └── index.ts                      -> Orquesta /ciudades y /lugares bajo /api
+
+
+----------------------------------------------------
+2. EXPLICACIÓN DE CADA ARCHIVO POR CAPAS
+----------------------------------------------------
+
+== CAPA CONFIG ==
+
+src/config/database.ts
+  Crea y exporta la instancia de Sequelize usando SQLite como dialecto.
+  Para cambiar a MySQL basta con cambiar dialect a 'mysql', añadir host/port/user/password
+  en las opciones y tener mysql2 instalado. Ningún otro archivo necesita cambiar.
+
+src/config/swagger.ts
+  Contiene la especificación OpenAPI 3.0 definida de forma programática (sin JSDoc).
+  Define todos los schemas (Ciudad, Lugar, Coordinates, respuestas) y todos los paths
+  con sus parámetros, request bodies y responses. Exporta swaggerSpec para ser usado
+  por swagger-ui-express en app.ts.
+
+== CAPA MODELS ==
+
+src/models/ciudad.model.ts
+  Define la clase Ciudad extendiendo Model<CiudadAttributes, CiudadCreationAttributes>.
+  Campos: id (PK autoincrement), name, country, description (nullable), coordinates
+  (stored as JSON TEXT, getter/setter para parse/stringify automático), timestamp,
+  habitants, image (TEXT para base64). timestamps: false para no generar createdAt/updatedAt.
+
+src/models/lugar.model.ts
+  Define la clase Lugar con los mismos patrones. Campos: id, name, description (nullable),
+  coordinates (JSON TEXT), timestamp, ciudad_id (FK a ciudades.id).
+
+src/models/index.ts
+  Importa ambos modelos y declara las asociaciones Sequelize:
+  - Ciudad.hasMany(Lugar, { foreignKey: 'ciudad_id', as: 'lugares' })
+  - Lugar.belongsTo(Ciudad, { foreignKey: 'ciudad_id', as: 'ciudad' })
+  Este archivo debe importarse antes de hacer sync() para que Sequelize conozca las
+  relaciones al crear las tablas. Se importa en index.ts antes de sequelize.sync().
+
+== CAPA ERRORS ==
+
+src/errors/AppError.ts
+  Clase base que extiende Error. Recibe statusCode y message. Establece el prototipo
+  correctamente con Object.setPrototypeOf para que instanceof funcione tras la compilación.
+  Todos los errores de la aplicación heredan de esta clase.
+
+src/errors/NotFoundError.ts
+  Extiende AppError con statusCode 404. Mensaje por defecto: 'Recurso no encontrado'.
+  Se lanza cuando se busca una ciudad o lugar por id y no existe en la BD.
+
+src/errors/ValidationError.ts
+  Extiende AppError con statusCode 400. Se lanza cuando express-validator detecta
+  errores en el body de la petición (campos obligatorios, tipos incorrectos).
+
+== CAPA ADAPTERS ==
+
+src/adapters/http/sendResponse.ts
+  Tres funciones que estandarizan el formato de todas las respuestas HTTP:
+  - sendSuccess(res, data, status?)  → { success: true, data }
+  - sendError(res, message, status?) → { success: false, error }
+  - sendPaginated(res, data, total, page, limit) → { success: true, data, pagination: { total, page, limit, pages } }
+  Los controladores SIEMPRE usan estas funciones, nunca res.json() directamente.
+
+== CAPA REPOSITORIES ==
+
+src/repositories/ciudad.repository.ts
+  ÚNICA capa que toca los modelos Sequelize directamente.
+  - findAllCiudades(offset, limit): devuelve { rows, count } sin include de lugares
+  - findCiudadById(id): usa include: [{ model: Lugar, as: 'lugares' }] para traer relación
+  - createCiudad(data): inserta registro nuevo
+  - updateCiudad(id, data): actualiza y devuelve el registro actualizado con lugares
+  - deleteCiudad(id): elimina el registro
+
+src/repositories/lugar.repository.ts
+  - findLugaresByCiudad(ciudad_id, offset, limit): filtra por ciudad_id, devuelve { rows, count }
+  - findLugarById(id): busca por PK
+  - createLugar(data): inserta registro nuevo
+  - updateLugar(id, data): actualiza y devuelve el registro actualizado
+  - deleteLugar(id): elimina el registro
+
+== CAPA SERVICES ==
+
+src/services/ciudad.service.ts
+  Lógica de negocio de ciudades. NO conoce Express ni req/res.
+  - getAllCiudades(page, limit): calcula offset, llama repo, devuelve { data, total }
+  - getCiudadById(id): lanza NotFoundError si no existe
+  - createCiudad(data): delega al repositorio
+  - updateCiudad(id, data): verifica existencia antes de actualizar, lanza NotFoundError si no existe
+  - deleteCiudad(id): verifica existencia antes de eliminar, lanza NotFoundError si no existe
+
+src/services/lugar.service.ts
+  - getLugaresByCiudad(ciudad_id, page, limit): verifica que la ciudad exista antes de listar
+  - getLugarById(id): lanza NotFoundError si no existe
+  - createLugar(data): verifica que ciudad_id exista antes de crear, lanza NotFoundError si no
+  - updateLugar(id, data): verifica existencia del lugar y de ciudad_id si se envía
+  - deleteLugar(id): verifica existencia antes de eliminar
+
+== CAPA CONTROLLERS ==
+
+src/controllers/ciudad.controller.ts
+  Extrae datos de req, llama al servicio correspondiente y envía respuesta.
+  Maneja paginación normalizada: Math.max(1, parseInt(page) || 1) para evitar valores inválidos.
+  Captura errores con try/catch y los pasa a next(err) para el middleware global.
+  Verifica errores de express-validator con validationResult(req) y lanza ValidationError.
+
+src/controllers/lugar.controller.ts
+  Mismo patrón que ciudad.controller.ts pero para lugares.
+
+== CAPA ROUTES ==
+
+src/routes/ciudad.routes.ts
+  Define los 5 endpoints de ciudades. Aplica validaciones con express-validator:
+  - body('name').notEmpty()
+  - body('country').notEmpty()
+  - body('coordinates').isArray({ min: 2, max: 2 })
+  - body('coordinates[0]').isFloat()
+  - body('coordinates[1]').isFloat()
+  - body('timestamp').isNumeric()
+  - body('habitants').isNumeric()
+  - body('image').notEmpty()
+  Conecta cada endpoint HTTP con su función controladora.
+
+src/routes/lugar.routes.ts
+  Define los 5 endpoints de lugares con sus validaciones:
+  - body('name').notEmpty()
+  - body('coordinates').isArray({ min: 2, max: 2 })
+  - body('coordinates[0]').isFloat()
+  - body('coordinates[1]').isFloat()
+  - body('timestamp').isNumeric()
+  - body('ciudad_id').isInt({ min: 1 })
+  IMPORTANTE: La ruta GET /ciudad/:ciudad_id debe declararse ANTES de GET /:id
+  para que Express no interprete "ciudad" como un :id numérico.
+
+src/routes/index.ts
+  Router principal que monta:
+  - /ciudades → ciudad.routes
+  - /lugares → lugar.routes
+  Se registra en app.ts bajo el prefijo /api.
+
+== CAPA MIDDLEWARES ==
+
+src/middlewares/errorMiddleware.ts
+  Middleware de 4 argumentos (err, req, res, next) — Express lo reconoce como error handler.
+  Si err es instancia de AppError usa su statusCode y message.
+  Para cualquier otro error responde 500 y loguea el error completo en consola.
+
+== ARCHIVOS RAÍZ ==
+
+src/app.ts
+  Crea la app Express, registra express.json({ limit: '10mb' }) para aceptar imágenes base64,
+  monta Swagger UI en /api-docs, monta el router bajo /api y registra el errorMiddleware.
+
+src/seed.ts
+  Inserta 3 ciudades (Madrid, Zaragoza, Sevilla) con 3 lugares cada una.
+  Se llama después de sequelize.sync({ force: true }) en index.ts.
+
+index.ts
+  Entry point. Importa src/models/index para registrar relaciones antes del sync.
+  Llama sequelize.authenticate() para verificar conexión, sync({ force: true }) para
+  recrear tablas, seed() para datos de prueba, y arranca Express en el puerto configurado.
+
+
+----------------------------------------------------
+3. FLUJO COMPLETO DE GET /api/ciudades/1
+----------------------------------------------------
+
+1. Cliente → GET http://localhost:3000/api/ciudades/1
+
+2. EXPRESS: app.ts recibe la petición y la enruta a /api
+
+3. ROUTES (src/routes/index.ts):
+   El router principal detecta /ciudades y delega a ciudad.routes.
+
+4. ROUTES (src/routes/ciudad.routes.ts):
+   La ruta GET /:id con validación param('id').isInt({ min: 1 }) se activa.
+   express-validator comprueba que "1" es un entero positivo. ✓
+   Llama a getCiudadById del controlador.
+
+5. CONTROLLER (src/controllers/ciudad.controller.ts → getCiudadById):
+   Extrae req.params.id = "1", lo convierte a número con parseInt.
+   Llama a ciudadService.getCiudadById(1).
+
+6. SERVICE (src/services/ciudad.service.ts → getCiudadById):
+   Llama a ciudadRepo.findCiudadById(1).
+   Si el repositorio devuelve null → lanza NotFoundError("Ciudad con id 1 no encontrada").
+   Si existe → devuelve el objeto ciudad.
+
+7. REPOSITORY (src/repositories/ciudad.repository.ts → findCiudadById):
+   Ejecuta Ciudad.findByPk(1, { include: [{ model: Lugar, as: 'lugares' }] }).
+   Sequelize genera: SELECT * FROM ciudades WHERE id=1 + JOIN lugares.
+   Devuelve la instancia Ciudad con el array lugares incluido.
+
+8. MODEL (src/models/ciudad.model.ts):
+   Sequelize deserializa automáticamente el JSON almacenado → [40.4168, -3.7038].
+   Los modelos Lugar dentro de lugares también deserializan sus coordinates.
+
+9. ADAPTER (src/adapters/http/sendResponse.ts → sendSuccess):
+   Serializa la respuesta como { success: true, data: { id:1, name:'Madrid', ..., lugares:[...] } }.
+
+10. Cliente recibe: HTTP 200, body JSON con la ciudad y sus lugares.
+
+
+----------------------------------------------------
+4. FLUJO COMPLETO DE POST /api/ciudades
+----------------------------------------------------
+
+1. Cliente → POST http://localhost:3000/api/ciudades
+   Body: { "name": "Valencia", "country": "España", "coordinates": [39.4699, -0.3763],
+           "timestamp": 1700000010, "habitants": 800000, "image": "data:image/png;base64,..." }
+
+2. EXPRESS: app.ts → express.json({ limit: '10mb' }) parsea el body.
+
+3. ROUTES (ciudad.routes.ts):
+   El array ciudadBodyValidations ejecuta todos los validators sobre req.body.
+   Llama a createCiudad del controlador.
+
+4. CONTROLLER (ciudad.controller.ts → createCiudad):
+   validationResult(req) comprueba si hay errores de validación.
+   Si hay errores → lanza ValidationError con los mensajes concatenados → next(err).
+   Si no hay errores → llama a ciudadService.createCiudad(req.body).
+
+5. SERVICE (ciudad.service.ts → createCiudad):
+   Delega directamente a ciudadRepo.createCiudad(data).
+   (Aquí se añadiría lógica de negocio adicional si fuera necesaria.)
+
+6. REPOSITORY (ciudad.repository.ts → createCiudad):
+   Ejecuta Ciudad.create(data).
+   Sequelize genera: INSERT INTO ciudades (name, country, ...) VALUES (...).
+   DataTypes.JSON serializa automáticamente el array de coordinates a TEXT en SQLite.
+
+7. ADAPTER → sendSuccess:
+   Devuelve { success: true, data: { id: 4, name: 'Valencia', ... } } con status 201.
+
+8. Cliente recibe: HTTP 201 con la ciudad creada.
+
+
+CASO DE ERROR en POST (campo faltante):
+   Si el body no incluye 'name':
+   → express-validator detecta el error en el step 3
+   → createCiudad controller captura el array de errores
+   → lanza ValidationError("name es obligatorio")
+   → next(err) lo pasa al errorMiddleware
+   → errorMiddleware detecta que es AppError con statusCode 400
+   → sendError(res, "name es obligatorio", 400)
+   → Cliente recibe: HTTP 400, { success: false, error: "name es obligatorio" }
+
+
+----------------------------------------------------
+5. RELACIONES ENTRE ENTIDADES
+----------------------------------------------------
+
+CIUDAD (tabla ciudades)                   LUGAR (tabla lugares)
+─────────────────────────                 ────────────────────
+id          INTEGER PK                    id          INTEGER PK
+name        STRING NOT NULL               name        STRING NOT NULL
+country     STRING NOT NULL               description STRING NULL
+description STRING NULL                   coordinates TEXT (JSON)
+coordinates TEXT (JSON)                   timestamp   INTEGER NOT NULL
+timestamp   INTEGER NOT NULL              ciudad_id   INTEGER FK → ciudades.id
+habitants   INTEGER NOT NULL
+image       TEXT NOT NULL
+
+Relación: 1 Ciudad → N Lugares
+
+En Sequelize:
+  Ciudad.hasMany(Lugar, { foreignKey: 'ciudad_id', as: 'lugares' })
+  Lugar.belongsTo(Ciudad, { foreignKey: 'ciudad_id', as: 'ciudad' })
+
+Implicaciones:
+  - GET /api/ciudades (lista) → NO incluye lugares (solo datos de la ciudad)
+  - GET /api/ciudades/:id     → SÍ incluye lugares (usa include en el repositorio)
+  - GET /api/lugares/ciudad/:ciudad_id → solo los lugares de esa ciudad
+  - Si eliminas una ciudad sus lugares quedan huérfanos (no hay CASCADE configurado,
+    la FK de SQLite no es restrictiva por defecto — mejora futura: onDelete: 'CASCADE')
+
+
+----------------------------------------------------
+6. CÓMO CAMBIAR DE SQLite A MySQL
+----------------------------------------------------
+
+Solo hay que modificar src/config/database.ts:
+
+  Antes (SQLite):
+    const sequelize = new Sequelize({
+      dialect: 'sqlite',
+      storage: './database.sqlite',
+      logging: false,
+    });
+
+  Después (MySQL):
+    const sequelize = new Sequelize(
+      process.env.DB_NAME!,
+      process.env.DB_USER!,
+      process.env.DB_PASSWORD!,
+      {
+        host: process.env.DB_HOST,
+        port: parseInt(process.env.DB_PORT || '3306'),
+        dialect: 'mysql',
+        logging: false,
+      }
+    );
+
+  Y añadir en .env: DB_NAME, DB_USER, DB_PASSWORD, DB_HOST, DB_PORT.
+  El resto del código (models, repositories, services, controllers, routes) no cambia.
+
+
+====================================================

@@ -1,0 +1,488 @@
+====================================================
+  LA CIUDOTECA — CASOS DE USO POSTMAN
+====================================================
+
+BASE URL: http://localhost:3000
+Content-Type header para POST/PUT: application/json
+
+
+====================================================
+  CIUDADES
+====================================================
+
+----------------------------------------------------
+1. GET /api/ciudades — Lista paginada
+----------------------------------------------------
+
+CASO OK — Página 1:
+  Método: GET
+  URL: http://localhost:3000/api/ciudades?page=1&limit=10
+  Body: ninguno
+  Respuesta esperada (200):
+  {
+    "success": true,
+    "data": [
+      { "id": 1, "name": "Madrid", "country": "España", "coordinates": [40.4168, -3.7038], ... },
+      { "id": 2, "name": "Zaragoza", ... },
+      { "id": 3, "name": "Sevilla", ... }
+    ],
+    "pagination": { "total": 3, "page": 1, "limit": 10, "pages": 1 }
+  }
+
+CASO OK — Sin parámetros (usa defaults page=1, limit=10):
+  URL: http://localhost:3000/api/ciudades
+  Respuesta esperada (200): igual que arriba
+
+CASO — page=0 (normalizado a 1 internamente):
+  URL: http://localhost:3000/api/ciudades?page=0&limit=5
+  Respuesta esperada (200): devuelve página 1 (page≤0 se normaliza a 1)
+
+CASO — page=-1 (normalizado a 1 internamente):
+  URL: http://localhost:3000/api/ciudades?page=-1
+  Respuesta esperada (200): devuelve página 1
+
+CASO — limit=0 (usa el default de 10):
+  URL: http://localhost:3000/api/ciudades?limit=0
+  Respuesta esperada (200): devuelve 10 registros por página (limit=0 es falsy, se aplica el default)
+
+CASO — Paginación real (limit=2, page=2):
+  URL: http://localhost:3000/api/ciudades?page=2&limit=2
+  Respuesta esperada (200):
+  {
+    "success": true,
+    "data": [ { "id": 3, "name": "Sevilla", ... } ],
+    "pagination": { "total": 3, "page": 2, "limit": 2, "pages": 2 }
+  }
+
+
+----------------------------------------------------
+2. GET /api/ciudades/:id — Una ciudad con sus lugares
+----------------------------------------------------
+
+CASO OK:
+  Método: GET
+  URL: http://localhost:3000/api/ciudades/1
+  Body: ninguno
+  Respuesta esperada (200):
+  {
+    "success": true,
+    "data": {
+      "id": 1, "name": "Madrid", "country": "España",
+      "coordinates": [40.4168, -3.7038],
+      "timestamp": 1700000000, "habitants": 3400000,
+      "image": "data:image/png;base64,...",
+      "lugares": [
+        { "id": 1, "name": "Museo del Prado", "coordinates": [40.4138, -3.6921], "ciudad_id": 1 },
+        { "id": 2, "name": "Parque del Retiro", ... },
+        { "id": 3, "name": "Gran Vía", ... }
+      ]
+    }
+  }
+
+CASO ERROR — ID inexistente:
+  URL: http://localhost:3000/api/ciudades/999
+  Respuesta esperada (404):
+  { "success": false, "error": "Ciudad con id 999 no encontrada" }
+
+CASO ERROR — ID no numérico:
+  URL: http://localhost:3000/api/ciudades/abc
+  Respuesta esperada (400):
+  { "success": false, "error": "El id debe ser un entero positivo" }
+
+
+----------------------------------------------------
+3. POST /api/ciudades — Crear ciudad
+----------------------------------------------------
+
+CASO OK:
+  Método: POST
+  URL: http://localhost:3000/api/ciudades
+  Headers: Content-Type: application/json
+  Body:
+  {
+    "name": "Valencia",
+    "country": "España",
+    "description": "Ciudad del Turia y la Ciudad de las Artes",
+    "coordinates": [39.4699, -0.3763],
+    "timestamp": 1700000010,
+    "habitants": 800000,
+    "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+  }
+  Respuesta esperada (201):
+  {
+    "success": true,
+    "data": { "id": 4, "name": "Valencia", "country": "España", ... }
+  }
+
+CASO OK — Sin description (campo opcional):
+  Body:
+  {
+    "name": "Bilbao",
+    "country": "España",
+    "coordinates": [43.2630, -2.9350],
+    "timestamp": 1700000011,
+    "habitants": 350000,
+    "image": "data:image/png;base64,iVBORw..."
+  }
+  Respuesta esperada (201): ciudad creada con description: null
+
+CASO ERROR — Body vacío:
+  Body: {}
+  Respuesta esperada (400):
+  { "success": false, "error": "name es obligatorio, country es obligatorio, ..." }
+
+CASO ERROR — name faltante:
+  Body: { "country": "España", "coordinates": [39.4, -0.3], "timestamp": 1700000010, "habitants": 500000, "image": "data:..." }
+  Respuesta esperada (400):
+  { "success": false, "error": "name es obligatorio" }
+
+CASO ERROR — country faltante:
+  Body: { "name": "Valencia", "coordinates": [39.4, -0.3], "timestamp": 1700000010, "habitants": 500000, "image": "data:..." }
+  Respuesta esperada (400):
+  { "success": false, "error": "country es obligatorio" }
+
+CASO ERROR — coordinates faltante:
+  Body: { "name": "Valencia", "country": "España", "timestamp": 1700000010, "habitants": 500000, "image": "data:..." }
+  Respuesta esperada (400):
+  { "success": false, "error": "coordinates debe ser un array de dos números, ..." }
+
+CASO ERROR — coordinates con un solo elemento:
+  Body: { "name": "Valencia", "country": "España", "coordinates": [39.4], "timestamp": 1700000010, "habitants": 500000, "image": "data:..." }
+  Respuesta esperada (400):
+  { "success": false, "error": "coordinates debe ser un array de dos números" }
+
+CASO ERROR — coordinates[0] no es número:
+  Body: { "name": "Valencia", "country": "España", "coordinates": ["norte", -0.3], "timestamp": 1700000010, "habitants": 500000, "image": "data:..." }
+  Respuesta esperada (400):
+  { "success": false, "error": "coordinates[0] debe ser un número decimal" }
+
+CASO ERROR — coordinates como objeto (tipo incorrecto):
+  Body: { "name": "Valencia", "country": "España", "coordinates": { "lat": 39.4, "lng": -0.3 }, "timestamp": 1700000010, "habitants": 500000, "image": "data:..." }
+  Respuesta esperada (400):
+  { "success": false, "error": "coordinates debe ser un array de dos números, ..." }
+
+CASO ERROR — timestamp no numérico:
+  Body: { "name": "Valencia", "country": "España", "coordinates": [39.4, -0.3], "timestamp": "no-es-numero", "habitants": 500000, "image": "data:..." }
+  Respuesta esperada (400):
+  { "success": false, "error": "timestamp debe ser numérico" }
+
+CASO ERROR — habitants no numérico:
+  Body: { "name": "Valencia", "country": "España", "coordinates": [39.4, -0.3], "timestamp": 1700000010, "habitants": "muchos", "image": "data:..." }
+  Respuesta esperada (400):
+  { "success": false, "error": "habitants debe ser numérico" }
+
+CASO ERROR — image faltante:
+  Body: { "name": "Valencia", "country": "España", "coordinates": [39.4, -0.3], "timestamp": 1700000010, "habitants": 500000 }
+  Respuesta esperada (400):
+  { "success": false, "error": "image es obligatorio" }
+
+
+----------------------------------------------------
+4. PUT /api/ciudades/:id — Modificar ciudad
+----------------------------------------------------
+
+CASO OK:
+  Método: PUT
+  URL: http://localhost:3000/api/ciudades/1
+  Headers: Content-Type: application/json
+  Body:
+  {
+    "name": "Madrid Actualizado",
+    "country": "España",
+    "description": "Capital renovada",
+    "coordinates": [40.4168, -3.7038],
+    "timestamp": 1700000000,
+    "habitants": 3500000,
+    "image": "data:image/png;base64,iVBORw..."
+  }
+  Respuesta esperada (200):
+  { "success": true, "data": { "id": 1, "name": "Madrid Actualizado", ... } }
+
+CASO ERROR — ID inexistente:
+  URL: http://localhost:3000/api/ciudades/999
+  Body válido completo
+  Respuesta esperada (404):
+  { "success": false, "error": "Ciudad con id 999 no encontrada" }
+
+CASO ERROR — Validación en PUT (mismo comportamiento que POST):
+  URL: http://localhost:3000/api/ciudades/1
+  Body: { "country": "España", "coordinates": [40.4, -3.7], "timestamp": 1700000000, "habitants": 3400000, "image": "data:..." }
+  Respuesta esperada (400):
+  { "success": false, "error": "name es obligatorio" }
+
+
+----------------------------------------------------
+5. DELETE /api/ciudades/:id — Eliminar ciudad
+----------------------------------------------------
+
+CASO OK:
+  Método: DELETE
+  URL: http://localhost:3000/api/ciudades/3
+  Body: ninguno
+  Respuesta esperada (200):
+  { "success": true, "data": { "message": "Ciudad eliminada correctamente" } }
+
+CASO ERROR — ID inexistente:
+  URL: http://localhost:3000/api/ciudades/999
+  Respuesta esperada (404):
+  { "success": false, "error": "Ciudad con id 999 no encontrada" }
+
+CASO ERROR — ID no numérico:
+  URL: http://localhost:3000/api/ciudades/abc
+  Respuesta esperada (400):
+  { "success": false, "error": "El id debe ser un entero positivo" }
+
+
+====================================================
+  LUGARES
+====================================================
+
+----------------------------------------------------
+6. GET /api/lugares/ciudad/:ciudad_id — Lugares de una ciudad
+----------------------------------------------------
+
+CASO OK:
+  Método: GET
+  URL: http://localhost:3000/api/lugares/ciudad/1?page=1&limit=10
+  Body: ninguno
+  Respuesta esperada (200):
+  {
+    "success": true,
+    "data": [
+      { "id": 1, "name": "Museo del Prado", "coordinates": [40.4138, -3.6921], "ciudad_id": 1 },
+      { "id": 2, "name": "Parque del Retiro", ... },
+      { "id": 3, "name": "Gran Vía", ... }
+    ],
+    "pagination": { "total": 3, "page": 1, "limit": 10, "pages": 1 }
+  }
+
+CASO OK — Sin parámetros de paginación:
+  URL: http://localhost:3000/api/lugares/ciudad/2
+  Respuesta esperada (200): los 3 lugares de Zaragoza con pagination.total=3
+
+CASO ERROR — ciudad_id inexistente:
+  URL: http://localhost:3000/api/lugares/ciudad/999
+  Respuesta esperada (404):
+  { "success": false, "error": "Ciudad con id 999 no encontrada" }
+
+CASO ERROR — ciudad_id no numérico:
+  URL: http://localhost:3000/api/lugares/ciudad/abc
+  Respuesta esperada (400):
+  { "success": false, "error": "ciudad_id debe ser un entero positivo" }
+
+CASO — Paginación con page=0:
+  URL: http://localhost:3000/api/lugares/ciudad/1?page=0
+  Respuesta esperada (200): página 1 (normalizado)
+
+CASO — Paginación con limit=0:
+  URL: http://localhost:3000/api/lugares/ciudad/1?limit=0
+  Respuesta esperada (200): limit=10 (usa el default), pagination.pages = Math.ceil(total/10)
+
+
+----------------------------------------------------
+7. GET /api/lugares/:id — Un lugar concreto
+----------------------------------------------------
+
+CASO OK:
+  Método: GET
+  URL: http://localhost:3000/api/lugares/1
+  Respuesta esperada (200):
+  {
+    "success": true,
+    "data": {
+      "id": 1, "name": "Museo del Prado",
+      "description": "Museo nacional de pintura y escultura",
+      "coordinates": [40.4138, -3.6921],
+      "timestamp": 1700001000, "ciudad_id": 1
+    }
+  }
+
+CASO ERROR — ID inexistente:
+  URL: http://localhost:3000/api/lugares/999
+  Respuesta esperada (404):
+  { "success": false, "error": "Lugar con id 999 no encontrado" }
+
+CASO ERROR — ID no numérico:
+  URL: http://localhost:3000/api/lugares/abc
+  Respuesta esperada (400):
+  { "success": false, "error": "El id debe ser un entero positivo" }
+
+
+----------------------------------------------------
+8. POST /api/lugares — Crear lugar
+----------------------------------------------------
+
+CASO OK:
+  Método: POST
+  URL: http://localhost:3000/api/lugares
+  Headers: Content-Type: application/json
+  Body:
+  {
+    "name": "Parque del Oeste",
+    "description": "Parque tranquilo en el oeste de Madrid",
+    "coordinates": [40.4329, -3.7190],
+    "timestamp": 1700005000,
+    "ciudad_id": 1
+  }
+  Respuesta esperada (201):
+  {
+    "success": true,
+    "data": { "id": 10, "name": "Parque del Oeste", "ciudad_id": 1, ... }
+  }
+
+CASO OK — Sin description (campo opcional):
+  Body: { "name": "Sol", "coordinates": [40.4167, -3.7033], "timestamp": 1700005001, "ciudad_id": 1 }
+  Respuesta esperada (201): lugar creado con description: null
+
+CASO ERROR — Body vacío:
+  Body: {}
+  Respuesta esperada (400):
+  { "success": false, "error": "name es obligatorio, coordinates debe ser un array de dos números, ..." }
+
+CASO ERROR — name faltante:
+  Body: { "coordinates": [40.4, -3.7], "timestamp": 1700005000, "ciudad_id": 1 }
+  Respuesta esperada (400):
+  { "success": false, "error": "name es obligatorio" }
+
+CASO ERROR — coordinates faltante:
+  Body: { "name": "Sol", "timestamp": 1700005000, "ciudad_id": 1 }
+  Respuesta esperada (400):
+  { "success": false, "error": "coordinates debe ser un array de dos números, ..." }
+
+CASO ERROR — coordinates[0] no es número:
+  Body: { "name": "Sol", "coordinates": ["norte", -3.7], "timestamp": 1700005000, "ciudad_id": 1 }
+  Respuesta esperada (400):
+  { "success": false, "error": "coordinates[0] debe ser un número decimal" }
+
+CASO ERROR — coordinates como objeto (tipo incorrecto):
+  Body: { "name": "Sol", "coordinates": { "lat": 40.4, "lng": -3.7 }, "timestamp": 1700005000, "ciudad_id": 1 }
+  Respuesta esperada (400):
+  { "success": false, "error": "coordinates debe ser un array de dos números, ..." }
+
+CASO ERROR — timestamp faltante / no numérico:
+  Body: { "name": "Sol", "coordinates": [40.4, -3.7], "timestamp": "hoy", "ciudad_id": 1 }
+  Respuesta esperada (400):
+  { "success": false, "error": "timestamp debe ser numérico" }
+
+CASO ERROR — ciudad_id faltante:
+  Body: { "name": "Sol", "coordinates": [40.4, -3.7], "timestamp": 1700005000 }
+  Respuesta esperada (400):
+  { "success": false, "error": "ciudad_id es obligatorio y debe ser un entero positivo" }
+
+CASO ERROR — ciudad_id no numérico:
+  Body: { "name": "Sol", "coordinates": [40.4, -3.7], "timestamp": 1700005000, "ciudad_id": "uno" }
+  Respuesta esperada (400):
+  { "success": false, "error": "ciudad_id es obligatorio y debe ser un entero positivo" }
+
+CASO ERROR — ciudad_id inexistente (pasa validación pero falla en servicio):
+  Body: { "name": "Sol", "coordinates": [40.4, -3.7], "timestamp": 1700005000, "ciudad_id": 999 }
+  Respuesta esperada (404):
+  { "success": false, "error": "Ciudad con id 999 no encontrada" }
+
+
+----------------------------------------------------
+9. PUT /api/lugares/:id — Modificar lugar
+----------------------------------------------------
+
+CASO OK:
+  Método: PUT
+  URL: http://localhost:3000/api/lugares/1
+  Headers: Content-Type: application/json
+  Body:
+  {
+    "name": "Museo del Prado Renovado",
+    "description": "Descripción actualizada",
+    "coordinates": [40.4138, -3.6921],
+    "timestamp": 1700001000,
+    "ciudad_id": 1
+  }
+  Respuesta esperada (200):
+  { "success": true, "data": { "id": 1, "name": "Museo del Prado Renovado", ... } }
+
+CASO ERROR — ID inexistente:
+  URL: http://localhost:3000/api/lugares/999
+  Body válido completo
+  Respuesta esperada (404):
+  { "success": false, "error": "Lugar con id 999 no encontrado" }
+
+CASO ERROR — ciudad_id inexistente en PUT:
+  URL: http://localhost:3000/api/lugares/1
+  Body: { "name": "Museo", "coordinates": [40.4, -3.6], "timestamp": 1700001000, "ciudad_id": 999 }
+  Respuesta esperada (404):
+  { "success": false, "error": "Ciudad con id 999 no encontrada" }
+
+CASO ERROR — Validación en PUT (igual que POST):
+  URL: http://localhost:3000/api/lugares/1
+  Body: { "coordinates": [40.4, -3.6], "timestamp": 1700001000, "ciudad_id": 1 }
+  Respuesta esperada (400):
+  { "success": false, "error": "name es obligatorio" }
+
+
+----------------------------------------------------
+10. DELETE /api/lugares/:id — Eliminar lugar
+----------------------------------------------------
+
+CASO OK:
+  Método: DELETE
+  URL: http://localhost:3000/api/lugares/9
+  Body: ninguno
+  Respuesta esperada (200):
+  { "success": true, "data": { "message": "Lugar eliminado correctamente" } }
+
+CASO ERROR — ID inexistente:
+  URL: http://localhost:3000/api/lugares/999
+  Respuesta esperada (404):
+  { "success": false, "error": "Lugar con id 999 no encontrado" }
+
+CASO ERROR — ID no numérico:
+  URL: http://localhost:3000/api/lugares/abc
+  Respuesta esperada (400):
+  { "success": false, "error": "El id debe ser un entero positivo" }
+
+
+====================================================
+  RESUMEN DE CÓDIGOS HTTP
+====================================================
+
+200 → Operación exitosa (GET, PUT, DELETE)
+201 → Recurso creado (POST)
+400 → Error de validación (campo faltante, tipo incorrecto)
+404 → Recurso no encontrado (id inexistente)
+500 → Error interno del servidor (error inesperado)
+
+
+====================================================
+  FORMATO ESTÁNDAR DE RESPUESTAS
+====================================================
+
+Éxito simple:
+  { "success": true, "data": { ... } }
+
+Éxito paginado:
+  {
+    "success": true,
+    "data": [ ... ],
+    "pagination": {
+      "total": 3,
+      "page": 1,
+      "limit": 10,
+      "pages": 1
+    }
+  }
+
+Error:
+  { "success": false, "error": "descripción del error" }
+
+
+====================================================
+  SWAGGER UI
+====================================================
+
+Con el servidor corriendo:
+  http://localhost:3000/api-docs
+
+Desde ahí puedes ver y ejecutar todos los endpoints directamente
+con ejemplos de request body y respuestas documentadas.
+
+
+====================================================
